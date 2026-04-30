@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visitantes de Hoy</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background-color: #7AAFD4;
+      color: #000;
+      font-family: Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    #fechaHoy {
+      font-size: 1rem;
+      margin-bottom: 40px;
+      opacity: 0.7;
+    }
+
+    #lista {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+      max-width: 500px;
+    }
+
+    .visitante {
+      background: rgba(255,255,255,0.3);
+      border-radius: 8px;
+      padding: 16px 24px;
+      font-size: 1.3rem;
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .mensaje {
+      font-size: 1.1rem;
+      text-align: center;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Visitas de Hoy</h1>
+  <p id="fechaHoy"></p>
+  <div id="lista"><p class="mensaje">Cargando…</p></div>
+
+  <script>
+    // ID de tu Google Sheet
+    const SHEET_ID = '1adEXJ-i8wy89lNaikhUZkiC9Fs9hs0LqbuVVg3P7wkM';
+
+    // Fecha de hoy
+    const hoy = new Date();
+
+    document.getElementById('fechaHoy').textContent =
+      hoy.toLocaleDateString('es-ES', { weekday:'long', year:'numeric', month:'long', day:'numeric' })
+         .replace(/^\w/, c => c.toUpperCase());
+
+    function fechaHoyStr() {
+      const d = String(hoy.getDate()).padStart(2, '0');
+      const m = String(hoy.getMonth() + 1).padStart(2, '0');
+      return `${d}/${m}/${hoy.getFullYear()}`;
+    }
+
+    // Callback que llama Google con los datos
+    function googleCallback(data) {
+      const lista  = document.getElementById('lista');
+      const hoyStr = fechaHoyStr();
+      const rows   = data.table.rows;
+
+      const visitantes = [];
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || !row.c || !row.c[0] || !row.c[1]) continue;
+
+        // La fecha puede venir como string formateado en .f
+        let fechaStr = '';
+        const celda = row.c[0];
+
+        if (celda.f) {
+          // Formato mostrado en la hoja: dd/mm/aaaa
+          fechaStr = celda.f.trim();
+        } else if (typeof celda.v === 'string') {
+          fechaStr = celda.v.trim();
+        } else if (celda.v) {
+          // Google devuelve fechas como "Date(2026,3,30)" — mes empieza en 0
+          const match = String(celda.v).match(/Date\((\d+),(\d+),(\d+)\)/);
+          if (match) {
+            const dd = String(match[3]).padStart(2, '0');
+            const mm = String(parseInt(match[2]) + 1).padStart(2, '0');
+            fechaStr = `${dd}/${mm}/${match[1]}`;
+          }
+        }
+
+        // Normalizar por si viene d/m/aa
+        const partes = fechaStr.replace(/-/g, '/').split('/');
+        if (partes.length === 3) {
+          const dd = partes[0].padStart(2, '0');
+          const mm = partes[1].padStart(2, '0');
+          const aa = partes[2].length === 2 ? '20' + partes[2] : partes[2];
+          fechaStr = `${dd}/${mm}/${aa}`;
+        }
+
+        if (fechaStr === hoyStr) {
+          const nombre = row.c[1].v || row.c[1].f || '';
+          if (nombre) visitantes.push(nombre);
+        }
+      }
+
+      lista.innerHTML = '';
+
+      if (visitantes.length === 0) {
+        lista.innerHTML = '<p class="mensaje">No hay visitas programadas hoy</p>';
+        return;
+      }
+
+      visitantes.forEach(nombre => {
+        const div = document.createElement('div');
+        div.className = 'visitante';
+        div.textContent = nombre;
+        lista.appendChild(div);
+      });
+    }
+
+    function cargarDatos() {
+      // Eliminar script anterior si existe
+      const old = document.getElementById('gscript');
+      if (old) old.remove();
+
+      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;handler:googleCallback&tq=select%20A%2CB&t=${Date.now()}`;
+      const script = document.createElement('script');
+      script.id  = 'gscript';
+      script.src = url;
+      document.body.appendChild(script);
+    }
+
+    cargarDatos();
+    setInterval(cargarDatos, 5 * 60 * 1000);
+  </script>
+
+</body>
+</html>
