@@ -62,10 +62,8 @@
   <div id="lista"><p class="mensaje">Cargando…</p></div>
 
   <script>
-    // ID de tu Google Sheet
     const SHEET_ID = '1adEXJ-i8wy89lNaikhUZkiC9Fs9hs0LqbuVVg3P7wkM';
 
-    // Fecha de hoy
     const hoy = new Date();
 
     document.getElementById('fechaHoy').textContent =
@@ -78,38 +76,50 @@
       return `${d}/${m}/${hoy.getFullYear()}`;
     }
 
-    // Callback que llama Google con los datos
-    function googleCallback(data) {
+    // Google llama a esta función con los datos
+    window.googleCallback = function(data) {
+      console.log('googleCallback recibido', data);
       const lista  = document.getElementById('lista');
       const hoyStr = fechaHoyStr();
-      const rows   = data.table.rows;
+      console.log('Buscando fecha:', hoyStr);
+
+      const rows = data.table.rows;
+      console.log('Total filas:', rows.length);
 
       const visitantes = [];
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        if (!row || !row.c || !row.c[0] || !row.c[1]) continue;
+        if (!row || !row.c) continue;
 
-        // La fecha puede venir como string formateado en .f
+        const celdaFecha  = row.c[0];
+        const celdaNombre = row.c[1];
+
+        if (!celdaFecha || !celdaNombre) continue;
+
+        // Extraer fecha — Google puede darla de varias formas
         let fechaStr = '';
-        const celda = row.c[0];
 
-        if (celda.f) {
-          // Formato mostrado en la hoja: dd/mm/aaaa
-          fechaStr = celda.f.trim();
-        } else if (typeof celda.v === 'string') {
-          fechaStr = celda.v.trim();
-        } else if (celda.v) {
-          // Google devuelve fechas como "Date(2026,3,30)" — mes empieza en 0
-          const match = String(celda.v).match(/Date\((\d+),(\d+),(\d+)\)/);
+        if (celdaFecha.f) {
+          fechaStr = celdaFecha.f.trim();
+          console.log(`Fila ${i} fecha.f:`, fechaStr);
+        } else if (typeof celdaFecha.v === 'string') {
+          fechaStr = celdaFecha.v.trim();
+          console.log(`Fila ${i} fecha.v string:`, fechaStr);
+        } else if (celdaFecha.v) {
+          // Formato "Date(2026,3,30)" — mes base 0
+          const s = String(celdaFecha.v);
+          console.log(`Fila ${i} fecha.v raw:`, s);
+          const match = s.match(/Date\((\d+),(\d+),(\d+)\)/);
           if (match) {
             const dd = String(match[3]).padStart(2, '0');
             const mm = String(parseInt(match[2]) + 1).padStart(2, '0');
             fechaStr = `${dd}/${mm}/${match[1]}`;
+            console.log(`Fila ${i} fecha parseada:`, fechaStr);
           }
         }
 
-        // Normalizar por si viene d/m/aa
+        // Normalizar separadores y ceros
         const partes = fechaStr.replace(/-/g, '/').split('/');
         if (partes.length === 3) {
           const dd = partes[0].padStart(2, '0');
@@ -118,8 +128,10 @@
           fechaStr = `${dd}/${mm}/${aa}`;
         }
 
+        console.log(`Fila ${i} fecha final: "${fechaStr}" === "${hoyStr}" ?`, fechaStr === hoyStr);
+
         if (fechaStr === hoyStr) {
-          const nombre = row.c[1].v || row.c[1].f || '';
+          const nombre = (celdaNombre.v || celdaNombre.f || '').toString().trim();
           if (nombre) visitantes.push(nombre);
         }
       }
@@ -137,17 +149,20 @@
         div.textContent = nombre;
         lista.appendChild(div);
       });
-    }
+    };
 
     function cargarDatos() {
-      // Eliminar script anterior si existe
       const old = document.getElementById('gscript');
       if (old) old.remove();
 
-      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;handler:googleCallback&tq=select%20A%2CB&t=${Date.now()}`;
+      // handler:googleCallback indica a Google qué función llamar
+      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;handler:googleCallback&t=${Date.now()}`;
+      console.log('Cargando URL:', url);
+
       const script = document.createElement('script');
       script.id  = 'gscript';
       script.src = url;
+      script.onerror = () => console.error('Error cargando script de Google');
       document.body.appendChild(script);
     }
 
